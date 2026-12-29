@@ -78,3 +78,24 @@ The dependencies, per system, are in chapters [14](14-building-on-macos.md), [15
 - The I²C and SPI controllers model what the firmware tested so far uses. Non-FIFO I²C mode is logged as not modelled.
 - Untested: building the patched QEMU on Linux, on Apple Silicon, or on Windows today.
 - The version is pinned to one Espressif tag. Moving to another means re-running `apply.sh` and fixing any anchor that moved.
+
+## Guest panics under host load: the re-entrancy guard (2026-11-27)
+
+**Symptom.** With the host starved of CPU, the guest sometimes panicked with `LoadStorePIFAddrError` on a plain
+register read inside an interrupt handler (the I2C0 FIFO data register `0x6001301c`, or the systimer
+`0x6002306c`). Idle or lightly loaded runs never did (12 of 12 clean); five busy-loop burners on five CPUs
+crashed 2 of 2 runs.
+
+**Cause.** The access was refused by QEMU's own re-entrancy guard (`system/memory.c`, `MEMTX_ACCESS_ERROR`
+while a device is "engaged in IO"), which Xtensa turns into a bus error. The I2C and SPI models drop the big
+lock while they wait for the UI process (`esp_vpb.c`), so the other core can enter the same device meanwhile;
+the longer the UI takes to answer, the wider the window. The guard is meant for DMA loops, not for two cores.
+
+**Fix.** `qemu/apply.sh` clears `disable_reentrancy_guard` on every peripheral region of the SoC, and the I2C
+and SPI models say so in their own init. After it: 4 of 4 starved runs clean (earlier batches mixed with a
+firmware build were not counted). One starved run did still panic at the systimer once with only part of the
+fix applied; it was not seen again with the final build, so treat it as watched, not closed.
+
+**Test recipe.** Give every run its own `TMPDIR` and flash copy (two runs on one directory corrupt each other),
+start N busy loops (`while :; do :; done`), boot, sign in, use the shell, and count `Guru Meditation` in the
+serial log. To see the cause again, log in `xtensa_cpu_do_transaction_failed` (`resp=4` is the guard).

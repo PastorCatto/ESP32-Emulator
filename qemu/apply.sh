@@ -1312,4 +1312,19 @@ else
   exit 1
 fi
 
+# QEMU's re-entrancy guard answers a second access to a device that is still inside a handler with an
+# access error, which Xtensa raises as LoadStorePIFAddrError: a guest panic, under host load, in
+# whichever ISR happened to touch the device (I2C FIFO, systimer, ...). Here the second access is the other
+# core, not DMA, and the big lock already orders it, so the guard is off for every peripheral on the bus.
+insert_after "hw/xtensa/esp32s3.c" \
+  "    esp32s3_machine_init_sd(ss);" \
+  "    {
+        MemoryRegion *top = get_system_memory();
+        MemoryRegion *sub;
+        QTAILQ_FOREACH(sub, &top->subregions, subregions_link) {
+            sub->disable_reentrancy_guard = true;
+        }
+    }" \
+  "sub->disable_reentrancy_guard"
+
 echo "Done."

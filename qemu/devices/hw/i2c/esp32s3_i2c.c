@@ -347,6 +347,13 @@ static void esp32s3_i2c_init(Object *obj)
 
     memory_region_init_io(&s->iomem, obj, &esp32s3_i2c_ops, s,
                           TYPE_ESP32S3_I2C, ESP32S3_I2C_MEM_SIZE);
+    /*
+     * A transfer to the UI process drops the big lock while it waits (esp_vpb.c), and the other core
+     * may touch this controller meanwhile (its interrupt is served there). QEMU's re-entrancy guard
+     * answers that second access with an access error, which Xtensa turns into LoadStorePIFAddrError
+     * and a guest panic. It is a real concurrent access, not a re-entrant one, so the guard is off.
+     */
+    s->iomem.disable_reentrancy_guard = true;
     sysbus_init_mmio(sbd, &s->iomem);
     sysbus_init_irq(sbd, &s->irq);
 
