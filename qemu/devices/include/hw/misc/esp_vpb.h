@@ -99,5 +99,14 @@ bool esp_vpb_i2c_write(EspVpbClient *c, uint8_t controller, uint8_t address,
 bool esp_vpb_i2c_read(EspVpbClient *c, uint8_t controller, uint8_t address,
                       uint8_t *data, uint32_t len, bool *nacked);
 
+/**
+ * Send one whole screen to the window. Fire-and-forget, and not limited by
+ * ESP_VPB_MAX_PAYLOAD: `pixels` is `stride * height` bytes, 16 bits (RGB565)
+ * or 32 bits (XRGB8888) per pixel.
+ */
+bool esp_vpb_display_frame(EspVpbClient *c, uint32_t width, uint32_t height,
+                           uint32_t stride, uint32_t bpp,
+                           const uint8_t *pixels);
+
 /** Release the connection, if any. */
 void esp_vpb_close(EspVpbClient *c);

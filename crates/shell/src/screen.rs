@@ -76,6 +76,11 @@ pub struct ScreenView {
     /// The mode the uploaded texture was made for. The filter is a property
     /// of the texture, so changing mode has to upload again.
     shown_mode: ScaleMode,
+    /// Whether the panel is being drawn smaller than it is, as a tall screen
+    /// fitted to the desktop is. Set by `show`.
+    shrinking: bool,
+    /// As `shrinking`, for the uploaded texture.
+    shown_shrinking: bool,
     /// Write counter of the frame currently uploaded.
     shown: u64,
     /// Size of the uploaded frame, so a board change forces a new texture.
@@ -88,6 +93,9 @@ impl ScreenView {
     /// Returns where it was drawn, so a caller can map a click back to a
     /// panel coordinate.
     pub fn show(&mut self, ui: &mut egui::Ui, screen: &ScreenHandle) -> egui::Response {
+        let available = ui.available_size();
+        let (w, h) = self.size;
+        self.shrinking = available.x < f32::from(w) || available.y < f32::from(h);
         self.refresh(ui.ctx(), screen);
 
         let Some(texture) = &self.texture else {
@@ -95,7 +103,6 @@ impl ScreenView {
         };
 
         let (w, h) = self.size;
-        let available = ui.available_size();
         // Whole-number scaling wherever it fits: these are small panels shown
         // large, and a fractional factor turns crisp pixel art into mush.
         let fit = (available.x / f32::from(w)).min(available.y / f32::from(h));
@@ -121,10 +128,20 @@ impl ScreenView {
         let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
 
         egui::Image::new(texture)
-            .texture_options(self.mode.options())
+            .texture_options(self.options())
             .paint_at(ui, rect);
 
         response
+    }
+
+    /// Dropping pixels to shrink a picture breaks up text, so a shrunk one is
+    /// always filtered.
+    fn options(&self) -> TextureOptions {
+        if self.shrinking {
+            TextureOptions::LINEAR
+        } else {
+            self.mode.options()
+        }
     }
 
     /// Upload the frame if it has changed since the last one.
@@ -153,7 +170,8 @@ impl ScreenView {
             let unchanged = self.texture.is_some()
                 && self.shown == guard.generation
                 && self.size == size
-                && self.shown_mode == self.mode;
+                && self.shown_mode == self.mode
+                && self.shown_shrinking == self.shrinking;
             if unchanged {
                 return;
             }
@@ -183,7 +201,8 @@ impl ScreenView {
         self.shown = snapshot.generation;
         self.size = snapshot.size;
         self.shown_mode = self.mode;
-        let options = self.mode.options();
+        self.shown_shrinking = self.shrinking;
+        let options = self.options();
 
         match &mut self.texture {
             Some(texture) if texture.size() == dims => {

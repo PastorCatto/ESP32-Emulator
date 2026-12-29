@@ -533,3 +533,23 @@ bool esp_vpb_i2c_read(EspVpbClient *c, uint8_t controller, uint8_t address,
     }
     return got > 0;
 }
+
+bool esp_vpb_display_frame(EspVpbClient *c, uint32_t width, uint32_t height,
+                           uint32_t stride, uint32_t bpp,
+                           const uint8_t *pixels)
+{
+    if (!esp_vpb_connect(c)) {
+        return false;
+    }
+
+    g_autofree char *header = g_strdup_printf(
+        "{\"type\":\"transact\",\"op\":\"display_frame\","
+        "\"width\":%u,\"height\":%u,\"stride\":%u,\"bpp\":%u}",
+        width, height, stride, bpp);
+
+    if (!esp_vpb_write_frame(c, header, pixels, stride * height)) {
+        esp_vpb_fail(c, "send failed");
+        return false;
+    }
+    return true;
+}

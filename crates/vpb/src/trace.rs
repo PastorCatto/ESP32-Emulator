@@ -73,6 +73,8 @@ impl TraceConfig {
             Transaction::SpiTransfer { .. } => self.spi,
             Transaction::UartTx { .. } => self.uart,
             Transaction::GpioWrite { .. } => self.gpio,
+            // Pixels, not a bus: there is nothing to read in a hex dump.
+            Transaction::DisplayFrame { .. } => false,
             Transaction::Reset => self.any(),
         }
     }
@@ -176,6 +178,12 @@ impl TraceRecord {
                 0,
                 Direction::Write,
                 format!("gpio{pin}={}", u8::from(*level)),
+            ),
+            Transaction::DisplayFrame { width, height, .. } => (
+                TraceBus::System,
+                0,
+                Direction::Write,
+                format!("screen {width}x{height}"),
             ),
             Transaction::Reset => (TraceBus::System, 0, Direction::Write, "reset".to_string()),
         };

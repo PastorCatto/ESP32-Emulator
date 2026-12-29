@@ -165,16 +165,23 @@ automatically.
 {"bus": "i2c",  "controller": 0, "address": 93, "alt": 20}
 {"bus": "uart", "controller": 1}
 {"bus": "gpio", "pin": 21}
+{"bus": "display"}
 ```
 
 Two devices may not claim the same address. The emulator refuses the second one
 rather than silently shadowing it, because a shadowed device produces bugs that
 look like firmware faults.
 
+`display` is the SoC's virtual RGB screen (the `esp-rgb` kind in a board file).
+Its one op is `display_frame`, with `width`, `height`, `stride` (bytes per row)
+and `bpp` (16 for RGB565, 32 for XRGB8888) in the header and the whole frame as
+the payload, at most 30 a second. A frame can be a few megabytes, so it is the
+one payload far above the size of a bus transfer.
+
 ### Replying
 
-- `expects_reply` is false for `gpio_write`, `uart_tx`, and any `spi_transfer`
-  with `read_len == 0`. Those arrive without an `id` and want no answer —
+- `expects_reply` is false for `gpio_write`, `uart_tx`, `display_frame`, and
+  any `spi_transfer` with `read_len == 0`. Those arrive without an `id` and want no answer —
   this is what keeps display writes fast.
 - An I²C address with nothing on it must NACK, not return zeroes. The emulator
   handles that for unclaimed addresses; if you claim an address, you own the

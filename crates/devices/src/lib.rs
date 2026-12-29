@@ -17,6 +17,13 @@ pub mod st7789;
 #[cfg(feature = "st7789")]
 pub use st7789::St7789;
 
+// Shares the Screen type the UI draws with the SPI panel.
+#[cfg(feature = "esp-rgb")]
+pub mod rgbpanel;
+
+#[cfg(feature = "esp-rgb")]
+pub use rgbpanel::RgbPanel;
+
 #[cfg(feature = "gt911")]
 pub mod gt911;
 

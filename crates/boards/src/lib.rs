@@ -202,7 +202,7 @@ impl PeripheralSpec {
                 Claim::Uart { .. } => Claim::Uart { controller },
                 // A GPIO belongs to the pin, not to a peripheral, so there is
                 // no second controller to offer it on.
-                Claim::Gpio { .. } => continue,
+                Claim::Gpio { .. } | Claim::Display => continue,
             });
         }
         Ok(out)
@@ -597,6 +597,7 @@ mod tests {
     const CYD_S024C: &str = include_str!("../../../boards/cyd-s024c.toml");
     const CYD_S028R: &str = include_str!("../../../boards/cyd-s028r.toml");
     const PLAYTIME: &str = include_str!("../../../boards/playtime.toml");
+    const PURR_STUDIO: &str = include_str!("../../../boards/purr-studio.toml");
 
     #[test]
     fn parses_the_shipped_t_deck_definition() {
@@ -782,6 +783,7 @@ mod tests {
             ("cyd-s024c", CYD_S024C),
             ("cyd-s028r", CYD_S028R),
             ("playtime", PLAYTIME),
+            ("purr-studio", PURR_STUDIO),
         ] {
             let b = Board::from_toml(src).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert_eq!(b.id, name, "board id should match its filename");

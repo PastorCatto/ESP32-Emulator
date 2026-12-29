@@ -1328,3 +1328,90 @@ insert_after "hw/xtensa/esp32s3.c" \
   "sub->disable_reentrancy_guard"
 
 echo "Done."
+
+# --- virtual RGB screen ------------------------------------------------------
+#
+# Upstream caps the screen at 800x600 and only draws it when a display backend
+# asks. PURR Studio is 720x1280, and we run with "-display none", so the window
+# is fed from esp_rgb_window.c instead. The video memory stays the size it was:
+# 720x1280 in RGB565 fits, and a new guest mapping size is not needed.
+
+insert_after "hw/display/meson.build" \
+  "system_ss.add(when: 'CONFIG_ESP_RGB', if_true: files('esp_rgb.c'))" \
+  "system_ss.add(when: 'CONFIG_ESP_RGB', if_true: files('esp_rgb_window.c'))" \
+  "esp_rgb_window.c"
+
+insert_after "include/hw/display/esp_rgb.h" \
+  '#include "hw/registerfields.h"' \
+  '#include "hw/misc/esp_vpb.h"
+
+/* How tall a guest may ask for. The default size stays ESP_RGB_MAX_HEIGHT. */
+#define ESP_RGB_HEIGHT_LIMIT (1280)' \
+  'ESP_RGB_HEIGHT_LIMIT'
+
+insert_after "include/hw/display/esp_rgb.h" \
+  "    BppEnum bpp;" \
+  "
+    /* Forwarding the screen to the window, see esp_rgb_window.c */
+    EspVpbClient vpb;
+    QEMUTimer *window_timer;" \
+  "QEMUTimer *window_timer;"
+
+insert_after "include/hw/display/esp_rgb.h" \
+  "} ESPRgbState;" \
+  "
+void esp_rgb_window_pending(ESPRgbState *s);
+void esp_rgb_window_class_init(DeviceClass *dc);" \
+  "esp_rgb_window_pending"
+
+replace_once "hw/display/esp_rgb.c" \
+  "MIN(height, ESP_RGB_MAX_HEIGHT)" \
+  "MIN(height, ESP_RGB_HEIGHT_LIMIT)" \
+  "ESP_RGB_HEIGHT_LIMIT"
+
+insert_after "hw/display/esp_rgb.c" \
+  "s->update_area = FIELD_EX32(value, RGB_UPDATE_STATUS, ENA) != 0;" \
+  "            esp_rgb_window_pending(s);" \
+  "esp_rgb_window_pending(s);"
+
+insert_after "hw/display/esp_rgb.c" \
+  "    dc->realize = esp_rgb_realize;" \
+  "    esp_rgb_window_class_init(dc);" \
+  "esp_rgb_window_class_init(dc);"
+
+# The surface is half this size at 16 bpp, so upstream's memset ran off its end.
+replace_once "hw/display/esp_rgb.c" \
+  "memset(data, 0, s->width * s->height * 4);" \
+  "memset(data, 0, s->width * s->height * (s->bpp / 8));" \
+  "s->height * (s->bpp / 8));"
+
+# --- bus error log -----------------------------------------------------------
+#
+# A failed memory transaction becomes LoadStorePIFAddrError in the guest, which
+# shows the address but not why QEMU refused it. One line on stderr, always.
+
+replace_range "target/xtensa/helper.c" \
+  "void xtensa_cpu_do_transaction_failed(CPUState *cs" \
+  "}" \
+  'void xtensa_cpu_do_transaction_failed(CPUState *cs, hwaddr physaddr, vaddr addr,
+                                      unsigned size, MMUAccessType access_type,
+                                      int mmu_idx, MemTxAttrs attrs,
+                                      MemTxResult response, uintptr_t retaddr)
+{
+    CPUXtensaState *env = cpu_env(cs);
+
+    cpu_restore_state(cs, retaddr);
+    /* MemTxResult bits: 1 the device reported an error, 2 nothing is mapped
+     * there, 4 access refused (includes the re-entrancy guard). */
+    warn_report("xtensa: failed transaction: cpu %d pc 0x%08x address 0x%08x "
+                "(physical 0x%08" HWADDR_PRIx ") size %u access %d "
+                "MemTxResult 0x%x",
+                cs->cpu_index, env->pc, (uint32_t)addr, physaddr, size,
+                (int)access_type, (unsigned)response);
+    HELPER(exception_cause_vaddr)(env, env->pc,
+                                  access_type == MMU_INST_FETCH ?
+                                  INSTR_PIF_ADDR_ERROR_CAUSE :
+                                  LOAD_STORE_PIF_ADDR_ERROR_CAUSE,
+                                  addr);
+}' \
+  'xtensa: failed transaction'

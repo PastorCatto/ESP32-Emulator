@@ -6,7 +6,7 @@ the Ethernet choice in section 3 went to the **W5500** (a vpb SPI device in
 Rust, `crates/devices/src/w5500.rs`, running ESP-IDF's own `esp_eth` driver
 unchanged), carried over UDP to QEMU's user-mode network; and a small **VM info**
 device on I²C at 0x6e (`crates/devices/src/vminfo.rs`) that tells the guest it is
-in a VM and where the Ethernet controller's SPI bus is. Both are on the board
+in a VM and where the Ethernet controller's SPI bus is. The device only says so when the emulator is started with `--meow` (or the word `meow`: `esp32-emulator ... --run --meow`); its flags byte then carries the meow bit (0x04), and PURR OS ignores the block without it, the way it would on a real board. Both are on the board
 `boards/t-deck-plus-vm.toml`. **Not built:** the `vnic` ring device (section 1),
 the Wi-Fi backend and its simulated environment (section 2), and USB host
 (section 4). Every address and register in sections 1 and 2 is still a proposal.

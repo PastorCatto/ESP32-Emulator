@@ -293,6 +293,9 @@ pub struct LaunchConfig {
     /// Without it the general-purpose SPI buses look empty, which is a
     /// legitimate way to run.
     pub vpb_port: Option<u16>,
+    /// Send the SoC's virtual RGB screen to the peripheral server, for boards
+    /// whose screen it is. Needs `vpb_port`, and a QEMU built by `qemu/build.sh`.
+    pub rgb_screen: bool,
     /// GPIO carrying the display's data/command line, from the board file.
     /// An ST7789 tells a command byte from pixel data by this pin and nothing
     /// on the bus, so a display model cannot decode the stream without it.
@@ -333,6 +336,7 @@ impl LaunchConfig {
             serial_count: 0,
             serial_ports: Vec::new(),
             vpb_port: None,
+            rgb_screen: false,
             display_dc_gpio: None,
             spi_cs_gpios: Vec::new(),
             spi_framed_cs: Vec::new(),
@@ -427,6 +431,11 @@ impl LaunchConfig {
                 args.push("-global".into());
                 args.push(format!("driver={driver},property=vpb-port,value={port}"));
             }
+            // Only on request: a QEMU without the property refuses to start.
+            if self.rgb_screen {
+                args.push("-global".into());
+                args.push(format!("driver=display.esp.rgb,property=vpb-port,value={port}"));
+            }
         }
         // Needs somewhere to send the bytes, so without a server there is
         // nothing to configure and the decoder stays idle.
@@ -474,7 +483,8 @@ impl LaunchConfig {
             // the NIC model reads, because a netdev with no frontend device
             // would otherwise drop everything it receives.
             args.push("-netdev".into());
-            args.push("user,id=purr-user".into());
+            // PURR_QEMU_USER_OPTS: more options for the user-mode network, such as ",hostfwd=tcp:127.0.0.1:47803-10.0.2.15:47803" to reach a service inside the guest from the host (local test aid)
+            args.push(format!("user,id=purr-user{}", std::env::var("PURR_QEMU_USER_OPTS").unwrap_or_default()));
             args.push("-netdev".into());
             args.push(format!(
                 "dgram,id=purr-nic,local.type=inet,local.host=127.0.0.1,local.port={local},\

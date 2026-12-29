@@ -11,7 +11,7 @@
 //! |---|---|
 //! | 0-2 | `P` `V` `M` |
 //! | 3 | layout version (1) |
-//! | 4 | flags: bit 0 = the Ethernet controller has an SPI bus of its own |
+//! | 4 | flags: bit 0 = the Ethernet controller has an SPI bus of its own; bit 2 = meow (the emulator was told this is a VM) |
 //! | 5 | that bus's SPI host (3 for SPI3) |
 //! | 6-9 | its SCLK, MOSI, MISO and CS GPIOs, `0xFF` for none |
 //! | 10-11 | reserved |
@@ -26,6 +26,14 @@ pub const INFO_LEN: usize = 12;
 
 /// Flag bit: the Ethernet controller has an SPI bus of its own.
 pub const FLAG_NIC_OWN_BUS: u8 = 0x01;
+
+/// Flag bit: "meow". Set only when the emulator was started with `--meow` (or the
+/// word `meow`); the guest ignores the whole block without it, so a board file
+/// that carries this device does not make a run a VM by itself.
+pub const FLAG_MEOW: u8 = 0x04;
+
+/// The environment variable the shell sets for `--meow`, and this device reads.
+pub const MEOW_ENV: &str = "ESP32_MEOW";
 
 /// What the device reports about the virtual Ethernet controller's bus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +65,16 @@ impl VmInfo {
             None => block[6..10].fill(0xff),
         }
         VmInfo { claims, block }
+    }
+
+    /// Sets or clears the meow flag (see `FLAG_MEOW`).
+    pub fn with_meow(mut self, meow: bool) -> Self {
+        if meow {
+            self.block[4] |= FLAG_MEOW;
+        } else {
+            self.block[4] &= !FLAG_MEOW;
+        }
+        self
     }
 
     /// The block as the guest reads it.
@@ -123,6 +141,16 @@ mod tests {
         let b = read(&mut dev, INFO_LEN as u32);
         assert_eq!(b[4], 0);
         assert_eq!(&b[6..10], [0xff; 4]);
+    }
+
+    #[test]
+    fn the_meow_flag_is_off_until_asked_for() {
+        let nic = NicBus { host: 3, sclk: 47, mosi: 48, miso: 21, cs: 9 };
+        let mut dev = VmInfo::new(Vec::new(), Some(nic));
+        assert_eq!(read(&mut dev, INFO_LEN as u32)[4] & FLAG_MEOW, 0);
+        let mut dev = VmInfo::new(Vec::new(), Some(nic)).with_meow(true);
+        let b = read(&mut dev, INFO_LEN as u32);
+        assert_eq!(b[4], FLAG_NIC_OWN_BUS | FLAG_MEOW);
     }
 
     #[test]

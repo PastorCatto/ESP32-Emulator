@@ -262,6 +262,14 @@ fn build(
             let panel = devices::St7789::new(claim, screen.clone());
             Ok(Some(Built::new(Box::new(panel)).screen(screen)))
         }
+        "esp-rgb" => {
+            // The size until the guest sets its own; the window is shaped to it.
+            let width = spec.params.u16_or("width", 800).map_err(|e| e.to_string())?;
+            let height = spec.params.u16_or("height", 600).map_err(|e| e.to_string())?;
+            let screen = Screen::handle(width, height, false);
+            let panel = devices::RgbPanel::new(screen.clone());
+            Ok(Some(Built::new(Box::new(panel)).screen(screen)))
+        }
         "gt911" => {
             if claims.is_empty() {
                 return Err("gt911 needs a bus and an address".into());
@@ -334,7 +342,9 @@ fn build(
             } else {
                 None
             };
-            Ok(Some(Built::new(Box::new(devices::VmInfo::new(claims, nic)))))
+            // Only a run started with --meow (the shell sets ESP32_MEOW) says "this is a VM".
+            let meow = std::env::var_os(devices::vminfo::MEOW_ENV).is_some();
+            Ok(Some(Built::new(Box::new(devices::VmInfo::new(claims, nic).with_meow(meow)))))
         }
         "w5500" => {
             let claim = claim.ok_or("w5500 needs a bus and a chip select")?;

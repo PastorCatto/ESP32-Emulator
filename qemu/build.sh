@@ -62,6 +62,8 @@ if [ ! -f "$BUILD/build.ninja" ]; then
     MINGW*|MSYS*|CYGWIN*) SLIRP_FLAG=--disable-slirp ;;
     *)                    SLIRP_FLAG=--enable-slirp ;;
   esac
+  # QEMU drops libgcrypt without a word when it finds GnuTLS, and the chip's
+  # crypto hardware (hw/misc/esp*_rsa.c and friends) goes with it.
   echo "Configuring (${SLIRP_FLAG})"
   mkdir -p "$BUILD"
   (cd "$BUILD" && ../configure \
@@ -75,6 +77,8 @@ if [ ! -f "$BUILD/build.ninja" ]; then
       --disable-spice \
       --disable-opengl \
       --disable-capstone \
+      --disable-gnutls \
+      --enable-gcrypt \
       "$SLIRP_FLAG")
 fi
 

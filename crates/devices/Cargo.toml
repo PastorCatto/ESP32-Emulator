@@ -12,7 +12,7 @@ vpb = { path = "../vpb" }
 
 [features]
 # Each device is a switch, so a build can carry only what it needs.
-default = ["sdcard", "st7789", "gt911", "tdeck-keyboard", "w5500", "vm-info", "gamepad", "icm42670"]
+default = ["sdcard", "st7789", "gt911", "tdeck-keyboard", "w5500", "vm-info", "gamepad", "icm42670", "esp-rgb"]
 sdcard = []
 st7789 = []
 gt911 = []
@@ -21,6 +21,7 @@ w5500 = []
 vm-info = []
 gamepad = []
 icm42670 = []
+esp-rgb = ["st7789"]
 
 [lints]
 workspace = true

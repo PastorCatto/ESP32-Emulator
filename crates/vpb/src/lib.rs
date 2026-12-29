@@ -47,6 +47,8 @@ pub enum Claim {
     Uart { controller: u8 },
     /// A bare GPIO, for interrupt lines, resets, and the trackball.
     Gpio { pin: u8 },
+    /// The SoC's virtual RGB screen. There is one, and no bus to address it on.
+    Display,
 }
 
 impl Claim {
@@ -107,6 +109,17 @@ pub enum Transaction {
         #[serde(skip)]
         data: Vec<u8>,
     },
+    /// A whole frame of the virtual RGB screen, as the emulator composed it.
+    DisplayFrame {
+        width: u16,
+        height: u16,
+        /// Bytes from one row to the next.
+        stride: u32,
+        /// 16 (RGB565, little endian) or 32 (XRGB8888).
+        bpp: u8,
+        #[serde(skip)]
+        data: Vec<u8>,
+    },
     /// The machine was reset; drop all device state.
     Reset,
 }
@@ -124,6 +137,7 @@ impl Transaction {
             },
             Transaction::UartTx { controller, .. } => Claim::Uart { controller },
             Transaction::GpioWrite { pin, .. } => Claim::Gpio { pin },
+            Transaction::DisplayFrame { .. } => Claim::Display,
             // Reset is a broadcast and has no single owner.
             Transaction::Reset => Claim::Gpio { pin: u8::MAX },
         }
@@ -137,7 +151,10 @@ impl Transaction {
             Transaction::SpiTransfer { read_len, .. } => *read_len > 0,
             Transaction::I2cRead { .. } => true,
             Transaction::I2cWrite { .. } => true, // needs ACK/NACK
-            Transaction::GpioWrite { .. } | Transaction::UartTx { .. } | Transaction::Reset => false,
+            Transaction::GpioWrite { .. }
+            | Transaction::UartTx { .. }
+            | Transaction::DisplayFrame { .. }
+            | Transaction::Reset => false,
         }
     }
 
@@ -147,6 +164,7 @@ impl Transaction {
             Transaction::SpiTransfer { mosi, .. } => mosi,
             Transaction::I2cWrite { data, .. } => data,
             Transaction::UartTx { data, .. } => data,
+            Transaction::DisplayFrame { data, .. } => data,
             _ => &[],
         }
     }

@@ -19,7 +19,11 @@ mod session;
 /// that wants to reproduce a run.
 ///
 /// Usage: esp32-emulator [firmware.bin] [card.img] [board.toml] [--run] [--bypass]
-///                       [--accent RRGGBB]
+///                       [--accent RRGGBB] [--meow]
+///
+/// `--meow` (or just the word `meow`) tells the guest it is running in a VM: the VM-info
+/// device answers with its meow bit set, and PURR OS then treats the run as a VM (the wired
+/// network driver is planted). Without it the device is ignored, as on a real board.
 fn main() -> eframe::Result<()> {
     let mut paths = Vec::new();
     let mut autostart = false;
@@ -34,6 +38,8 @@ fn main() -> eframe::Result<()> {
                 None => eprintln!("--accent wants a colour like 1ba1e2"),
             },
             "--run" => autostart = true,
+            // "This is a VM": read by the VM-info device when the board is built.
+            "--meow" | "meow" => std::env::set_var(devices::vminfo::MEOW_ENV, "1"),
             // What the "Bypass + boot" button does, so a scripted run and a
             // clicked one exercise the same path.
             "--bypass" => {

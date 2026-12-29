@@ -15,6 +15,7 @@ use vpb::trace::TraceConfig;
 const BUILTIN_BOARDS: &[(&str, &str)] = &[
     ("t-deck-plus", include_str!("../../../boards/t-deck-plus.toml")),
     ("t-deck-plus-vm", include_str!("../../../boards/t-deck-plus-vm.toml")),
+    ("purr-studio", include_str!("../../../boards/purr-studio.toml")),
     ("cyd-esp32-2432s028r", include_str!("../../../boards/cyd-esp32-2432s028r.toml")),
     ("cyd-s024c", include_str!("../../../boards/cyd-s024c.toml")),
     ("cyd-s028r", include_str!("../../../boards/cyd-s028r.toml")),
@@ -68,6 +69,9 @@ pub struct App {
     autoscroll: bool,
     terminal: Terminal,
     screen_view: ScreenView,
+    /// The window has been reshaped for a tall screen. Once only, so that a
+    /// size the user then picks is kept.
+    sized_for_tall_screen: bool,
     /// Which serial port the console shows; None is the merged view.
     serial_view: Option<usize>,
     /// Recent bus traffic, when the tracer is on.
@@ -124,6 +128,7 @@ impl App {
             autoscroll: true,
             terminal: Terminal::default(),
             screen_view: ScreenView::default(),
+            sized_for_tall_screen: false,
             // UART0 carries the ROM banner and, for most firmware, the
             // application log too -- the closest thing to a single
             // complete view.
@@ -439,6 +444,7 @@ impl eframe::App for App {
         }
 
         self.update_title(&ctx, running);
+        self.fit_window_to_tall_screen(&ctx);
         self.app_bar(ui, running);
         self.pad_panel(ui);
         self.docked_terminal(ui);
@@ -454,6 +460,36 @@ impl eframe::App for App {
 // QEMU is shut down when the App drops, via Instance's Drop impl.
 
 impl App {
+    /// The window starts landscape, which leaves a portrait screen tiny. Make
+    /// it as tall as the desktop allows, and no wider than the screen needs.
+    fn fit_window_to_tall_screen(&mut self, ctx: &egui::Context) {
+        if self.sized_for_tall_screen {
+            return;
+        }
+        let Some((w, h)) = self.session.screen().map(|s| {
+            let s = match s.lock() {
+                Ok(g) => g,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            (f32::from(s.width), f32::from(s.height))
+        }) else {
+            return;
+        };
+        self.sized_for_tall_screen = true;
+        if h <= w {
+            return;
+        }
+        // Room left for the taskbar, the title bar and the app bar. Some
+        // desktops do not say how big they are; assume a small one then.
+        let monitor = ctx.input(|i| i.viewport().monitor_size).map_or(900.0, |m| m.y);
+        let stage = (monitor - 160.0).clamp(400.0, h);
+        let width = (stage * w / h).max(360.0);
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
+            width,
+            stage + self.bar_height,
+        )));
+    }
+
     /// The window title carries the state, so it shows in a taskbar too.
     fn update_title(&mut self, ctx: &egui::Context, running: bool) {
         let state = if running {

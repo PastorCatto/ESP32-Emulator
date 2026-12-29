@@ -204,6 +204,7 @@ fn attach_payload(tx: &mut Transaction, payload: Vec<u8>) {
         Transaction::SpiTransfer { mosi, .. } => *mosi = payload,
         Transaction::I2cWrite { data, .. } => *data = payload,
         Transaction::UartTx { data, .. } => *data = payload,
+        Transaction::DisplayFrame { data, .. } => *data = payload,
         _ => {}
     }
 }
@@ -228,6 +229,27 @@ mod tests {
         let mut buf = Vec::new();
         send_host(&mut buf, &msg).unwrap();
         assert_eq!(recv_host(&mut Cursor::new(buf)).unwrap(), msg);
+    }
+
+    #[test]
+    fn a_display_frame_header_parses_as_the_emulator_writes_it() {
+        // Byte for byte what esp_vpb_display_frame sends.
+        let header = br#"{"type":"transact","op":"display_frame","width":720,"height":1280,"stride":1440,"bpp":16}"#;
+        let mut buf = Vec::new();
+        write_frame(&mut buf, header, &[1, 2]).unwrap();
+        assert_eq!(
+            recv_host(&mut Cursor::new(buf)).unwrap(),
+            HostMessage::Transact {
+                id: None,
+                transaction: Transaction::DisplayFrame {
+                    width: 720,
+                    height: 1280,
+                    stride: 1440,
+                    bpp: 16,
+                    data: vec![1, 2],
+                },
+            }
+        );
     }
 
     #[test]
